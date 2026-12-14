@@ -112,6 +112,11 @@ input:focus,select:focus,textarea:focus{border-color:var(--acc)}
 .chk input{width:20px;height:20px;accent-color:var(--acc)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 input[type=range]{accent-color:var(--acc)}
+.ir{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line)}
+.ir:last-of-type{border-bottom:0}.ir span{color:var(--mut);white-space:nowrap}.ir b{text-align:right}
+#arrBanner{position:fixed;left:10px;right:10px;top:-400px;z-index:35;background:#0b2a14;border:1px solid #2f7a3f;border-radius:16px;padding:14px;box-shadow:0 10px 30px rgba(0,0,0,.5);transition:top .3s;max-width:740px;margin:0 auto}
+#arrBanner.show{top:calc(10px + env(safe-area-inset-top))}
+.infoCard{border-color:#2f7a3f;background:#0d1f14}
 .chipf{border:1px solid var(--line);background:var(--panel2);color:var(--mut);padding:8px 12px;border-radius:99px;font-size:13px;font-weight:600;cursor:pointer}
 .chipf.on{background:var(--acc);border-color:var(--acc);color:#1a1200}
 </style>
@@ -135,6 +140,7 @@ input[type=range]{accent-color:var(--acc)}
       </div>
     </div>
 
+    <div class="card infoCard" id="whereInfo" style="display:none"></div>
     <div id="navActive" style="display:none">
       <div class="instr" id="instrBox">
         <div class="arrow" id="instrIc"></div>
@@ -142,6 +148,10 @@ input[type=range]{accent-color:var(--acc)}
           <div class="big" id="instrTxt"></div>
           <div class="sub" id="instrSub"></div>
         </div>
+      </div>
+      <div class="card" id="nextBox" style="display:none;padding:10px 14px;margin-top:-4px">
+        <div class="row"><div class="mi" id="nextIc" style="width:34px;height:34px;flex:none;color:var(--acc)"></div>
+        <div class="grow"><div class="small mut">Luego, en <b id="nextPt"></b></div><div style="font-weight:700" id="nextTxt"></div></div></div>
       </div>
       <div class="kpis">
         <div class="kpi"><b id="kDist">–</b><span>Metros rest.</span></div>
@@ -176,7 +186,7 @@ input[type=range]{accent-color:var(--acc)}
   <!-- ============ MAPA ============ -->
   <section class="view" id="v-map">
     <div class="row" style="margin-bottom:10px">
-      <div class="grow small mut">Arrastra los puntos para ordenar el esquema. Toca uno para ver detalles.</div>
+      <div class="grow small mut">Arrastra los puntos para ordenarlos como en la realidad. Toca uno para editarlo. Doble clic en un espacio vacío crea un punto ahí.</div>
       <button class="btn sm" id="btnAutoLayout">Auto-ordenar</button>
     </div>
     <div id="mapWrap"><svg id="map" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid meet"></svg></div>
@@ -224,6 +234,14 @@ input[type=range]{accent-color:var(--acc)}
 
   <!-- ============ AJUSTES ============ -->
   <section class="view" id="v-cfg">
+    <h2>Modo de uso</h2>
+    <div class="card">
+      <div class="grid2">
+        <button class="btn" id="modoPeaton">🚶 A pie</button>
+        <button class="btn" id="modoVehiculo">🚙 En vehículo</button>
+      </div>
+      <div class="small mut" style="margin-top:8px" id="modoInfo"></div>
+    </div>
     <h2>Detección</h2>
     <div class="card">
       <label class="f" style="margin-top:0">Umbral mínimo de señal (dBm): <b id="lblUmbral"></b></label>
@@ -234,12 +252,19 @@ input[type=range]{accent-color:var(--acc)}
       <div class="small mut">Cuánto más fuerte debe ser un tag nuevo para cambiar de punto (evita saltos).</div>
       <label class="f">Ventana de promedio (s): <b id="lblVent"></b></label>
       <input type="range" min="1" max="10" step="1" id="cfgVent" style="width:100%">
-      <label class="f">Velocidad de caminata para ETA (m/min)</label>
-      <input type="number" id="cfgVel" min="10" max="300">
+      <label class="f">Lecturas para confirmar un punto: <b id="lblConf"></b></label>
+      <input type="range" min="1" max="4" step="1" id="cfgConf" style="width:100%">
+      <div class="small mut">1 = reacciona al instante (vehículo). 2–3 = más estable (a pie).</div>
+      <label class="f">Velocidad para calcular el tiempo (km/h)</label>
+      <input type="number" id="cfgVel" min="1" max="80" step="1">
     </div>
     <h2>Avisos</h2>
     <div class="card">
+      <label class="chk"><input type="checkbox" id="cfgAuto"> Calcular giros con el mapa (derecha/izquierda según desde dónde llegas)</label>
+      <div class="small mut" style="margin:-4px 0 8px 28px">Ordena los puntos en la pestaña Mapa tal como están en la realidad.</div>
       <label class="chk"><input type="checkbox" id="cfgVoz"> Instrucciones por voz</label>
+      <label class="chk"><input type="checkbox" id="cfgAnt"> Anticipar la siguiente maniobra ("Luego, en …, dobla a la derecha")</label>
+      <label class="chk"><input type="checkbox" id="cfgInfo"> Leer radio, contacto y mensaje del punto al llegar</label>
       <label class="chk"><input type="checkbox" id="cfgVib"> Vibrar al llegar a un punto</label>
       <button class="btn sm" id="btnTestVoz">Probar voz</button>
     </div>
@@ -251,6 +276,10 @@ input[type=range]{accent-color:var(--acc)}
         <button class="btn" id="btnImport">⬆ Importar JSON</button>
       </div>
       <button class="btn full" id="btnCopy" style="margin-top:8px">📋 Copiar JSON</button>
+      <label class="f">Actualizar rutas desde internet (archivo JSON publicado, ej. en GitHub)</label>
+      <input type="text" id="cfgSync" placeholder="https://raw.githubusercontent.com/usuario/repo/main/rutas.json">
+      <button class="btn pri full" id="btnSync" style="margin-top:8px">⟳ Descargar rutas actualizadas</button>
+      <div class="small mut" style="margin-top:6px">Los tags (MAC) ya asignados en este teléfono se conservan si el archivo no los trae.</div>
       <input type="file" id="fileImport" accept=".json,application/json" hidden>
       <div style="height:8px"></div>
       <div class="grid2">
@@ -285,6 +314,7 @@ input[type=range]{accent-color:var(--acc)}
 <!-- Modal genérico -->
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
+<div id="arrBanner"></div>
 
 <script src="native.js"></script>
 <script>
@@ -301,7 +331,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const uid = () => Math.random().toString(36).slice(2, 9);
 const STORE = 'navble_v1';
 const NATIVE = !!(window.NAT && window.NAT.isNative);
-const VERSION = '1.2';
+const VERSION = '1.4';
 
 /* ---------- Maniobras ---------- */
 const ARROW = rot => `<svg viewBox="0 0 64 64" fill="currentColor" style="transform:rotate(${rot}deg)"><path d="M32 6 54 30H40v28H24V30H10z"/></svg>`;
@@ -320,19 +350,22 @@ const MAN = {
 const IC_PIN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>`;
 const IC_FLAG = `<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 58V8M14 10h32l-6 10 6 10H14"/></svg>`;
 const IC_Q = `<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"><path d="M22 22a10 10 0 1 1 14 9c-3 1.5-4 3-4 7"/><circle cx="32" cy="50" r="2" fill="currentColor"/></svg>`;
+const IC_WALK = `<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><circle cx="36" cy="10" r="5" fill="currentColor"/><path d="M34 20l-8 14 10 6v16M26 34l-6 20M34 20l10 10 8-2M30 26l-10 2-4 8"/></svg>`;
 const TIPOS = {km:'Km / PK', piso:'Piso', sala:'Sala / Recinto', acceso:'Acceso / Salida', otro:'Otro'};
 
 /* ---------- Estado ---------- */
 let db = load();
-function defaults(){ return {puntos:[], tramos:[], cfg:{umbral:-90, hist:6, vent:4, vel:70, voz:true, vib:true, flt:{txt:'', minew:false, free:false, mine:false, rssi:-100}}}; }
+function defaults(){ return {puntos:[], tramos:[], cfg:{umbral:-90, hist:6, vent:4, vel:4, voz:true, vib:true, autoGiro:true, modo:'peaton', conf:2, anticipar:true, leerInfo:true, syncUrl:'', flt:{txt:'', minew:false, free:false, mine:false, rssi:-100}}}; }
 function load(){
   try{ const d = JSON.parse(localStorage.getItem(STORE)); if(d && d.puntos){ d.cfg = Object.assign(defaults().cfg, d.cfg||{}); return d; } }catch(e){}
   return demoData();
 }
+function velKmh(){ const v = Number(db.cfg.vel) || 4; return v > 80 ? v * 60 / 1000 : v; }   // compatibilidad con versiones en m/min
 function save(){ try{ localStorage.setItem(STORE, JSON.stringify(db)); }catch(e){} }
 const P = id => db.puntos.find(p => p.id === id);
 
 let pos = null;          // id del punto actual
+let prevPos = null;      // punto anterior (para saber hacia dónde caminas)
 let posSrc = '';         // 'ble' | 'sim' | 'manual'
 let posRssi = null;
 let nav = null;          // {destino, ruta:[ids], idx, estado}
@@ -477,9 +510,9 @@ function locate(){
   if(curR !== null && curR >= db.cfg.umbral && bestR < curR + db.cfg.hist){ posRssi = curR; return; }
   // confirmación: 2 ciclos seguidos
   if(candidate === best) candCount++; else { candidate = best; candCount = 1; }
-  if(candCount >= 2){ candidate = null; posRssi = bestR; setPos(best, 'ble'); }
+  if(candCount >= (db.cfg.conf || 2)){ candidate = null; posRssi = bestR; setPos(best, 'ble'); }
 }
-setInterval(locate, 500);
+setInterval(locate, 300);
 setInterval(() => { if($('#v-scan').classList.contains('act')) renderScanList(); renderWhere(); }, 1000);
 
 /* =========================================================
@@ -507,9 +540,41 @@ function route(from, to){
 }
 const edge = (a,b) => db.tramos.find(t => t.de === a && t.a === b);
 
-function stepText(a, b){
-  const t = edge(a,b), m = MAN[t?.man] || MAN.recto, dest = P(b)?.nombre || '';
-  const verb = t?.man === 'ascensor' ? `${m.frase} hasta ${dest}` : `${m.frase} hacia ${dest}`;
+const DIRMAN = new Set(['recto','derecha','izquierda','leve_der','leve_izq','vuelta']);
+const adj = (x, y) => !!(edge(x,y) || edge(y,x));
+// giro calculado con las posiciones del mapa: llegas desde prev a A y sigues hacia B
+function giroMapa(prev, a, b){
+  const p = P(prev), A = P(a), B = P(b); if(!p || !A || !B) return null;
+  const v1x = A.x - p.x, v1y = A.y - p.y, v2x = B.x - A.x, v2y = B.y - A.y;
+  if(!(v1x||v1y) || !(v2x||v2y)) return null;
+  const ang = Math.atan2(v1x*v2y - v1y*v2x, v1x*v2x + v1y*v2y) * 180 / Math.PI;   // + = derecha (y hacia abajo)
+  const g = Math.abs(ang);
+  if(g < 25) return 'recto';
+  if(g < 60) return ang > 0 ? 'leve_der' : 'leve_izq';
+  if(g < 150) return ang > 0 ? 'derecha' : 'izquierda';
+  return 'vuelta';
+}
+// prev: punto desde donde llegas a "a" (null = no se sabe hacia dónde miras)
+function maniobra(a, b, prev){
+  const t = edge(a,b), man = t?.man || 'recto';
+  if(!DIRMAN.has(man)) return {key:man, dirKnown:true};                 // subir, bajar, ascensor, puerta: no dependen del sentido
+  if(prev && adj(prev, a)){
+    if(db.cfg.autoGiro){ const g = giroMapa(prev, a, b); if(g) return {key:g, dirKnown:true}; }
+    return {key:man, dirKnown:true};
+  }
+  return {key:'dirigete', dirKnown:false};
+}
+function stepText(a, b, prev){
+  const t = edge(a,b), dest = P(b)?.nombre || '';
+  const mk = maniobra(a, b, prev);
+  if(!mk.dirKnown){
+    const d = Number(t?.dist) ? `${t.dist} metros` : '';
+    const verbo = db.cfg.modo === 'vehiculo' ? 'Avanza' : 'Camina';
+    return {big:`${verbo} hacia ${dest}`, sub:['Aún no sé hacia dónde miras: te confirmo en el próximo tag', d, t?.texto].filter(Boolean).join(' · '),
+            voz:[`${verbo} hacia ${dest}`, d, t?.texto, 'Si vas en sentido contrario te avisaré en el próximo punto'].filter(Boolean).join('. '), ic: IC_WALK};
+  }
+  const m = MAN[mk.key] || MAN.recto;
+  const verb = mk.key === 'ascensor' ? `${m.frase} hasta ${dest}` : `${m.frase} hacia ${dest}`;
   const d = Number(t?.dist) ? `${t.dist} metros` : '';
   return {big: m.frase, sub: [ `Hacia ${dest}`, d, t?.texto ].filter(Boolean).join(' · '),
           voz: [verb, d, t?.texto].filter(Boolean).join('. '), ic: m.ic};
@@ -522,7 +587,8 @@ function startNav(dest, orig){
   if(!orig){ toast('Primero necesito saber dónde estás (escanea o elige "Desde")'); return; }
   const r = route(orig, dest);
   if(!r){ toast('No hay ruta entre esos puntos. Revisa los tramos.'); return; }
-  nav = {destino:dest, ruta:r, idx:0, estado:'ok'};
+  const desde = (orig === pos && prevPos && adj(prevPos, orig)) ? prevPos : null;
+  nav = {destino:dest, ruta:r, idx:0, estado:'ok', desde};
   if(orig !== pos) setPos(orig, 'manual', true);
   keepAwake(true);
   announceStep(true);
@@ -538,31 +604,87 @@ function onArrive(id){
     render(); return;
   }
   const i = nav.ruta.indexOf(id);
-  if(i >= 0){
-    nav.idx = i; nav.estado = 'ok'; announceStep(false);
-  }else{
+  const cur = nav.ruta[nav.idx];
+  if(i >= 0 && i < nav.idx){
+    // volviste a un punto ya pasado: caminas hacia atrás
     const r = route(id, nav.destino);
-    if(r){ nav.ruta = r; nav.idx = 0; nav.estado = 'ok'; speak('Ruta recalculada.'); announceStep(false, true); }
+    if(r){ nav.ruta = r; nav.idx = 0; nav.desde = cur; }
+    const next = P(nav.ruta[nav.idx+1]);
+    if(next && nav.ruta[nav.idx+1] === cur){
+      nav.estado = 'contrario';
+      speak(`Vas en sentido contrario. Estás en ${P(id).nombre}. Da la vuelta y camina hacia ${next.nombre}.`); vib([300,150,300]);
+    }else{ nav.estado = 'ok'; speak('Ruta recalculada.'); announceStep(false, true); }
+  }else if(i >= 0){
+    nav.desde = nav.ruta[i-1] || nav.desde; nav.idx = i; nav.estado = 'ok'; announceStep(false);
+  }else{
+    // punto fuera de la ruta
+    const r = route(id, nav.destino);
+    if(r){
+      const vieneDe = adj(cur, id) ? cur : null;
+      nav.ruta = r; nav.idx = 0; nav.desde = vieneDe;
+      if(vieneDe && r[1] === cur){
+        nav.estado = 'contrario';
+        speak(`Te desviaste. Estás en ${P(id).nombre}. Da la vuelta y vuelve hacia ${P(cur).nombre}.`); vib([300,150,300]);
+      }else{ nav.estado = 'ok'; speak('Ruta recalculada.'); announceStep(false, true); }
+    }
     else { nav.estado = 'perdido'; speak(`Estás en ${P(id).nombre}. No hay ruta desde aquí al destino.`); }
   }
   render();
 }
+function prevFor(i){ return i > 0 ? nav.ruta[i-1] : (nav.desde || null); }
 function announceStep(first, append){
   if(!nav || nav.estado === 'fin') return;
   const a = nav.ruta[nav.idx], b = nav.ruta[nav.idx+1];
   if(!b) return;
-  const s = stepText(a,b);
+  const s = stepText(a, b, prevFor(nav.idx));
   const pre = first ? `Iniciando ruta a ${P(nav.destino).nombre}. ` : `Estás en ${P(a).nombre}. `;
-  speak(pre + s.voz, append);
+  let extra = '';
+  const c = nav.ruta[nav.idx+2];
+  if(db.cfg.anticipar && c){
+    const s2 = stepText(b, c, a);
+    if(s2.big !== MAN.recto.frase) extra = ` Luego, en ${P(b).nombre}, ${s2.big.toLowerCase()}.`;
+  }
+  speak((pre + s.voz).replace(/\.*$/, '.') + extra, append);
   vib(150);
 }
 
+function hasInfo(p){ return p && (p.radio || p.contacto || p.tel || p.msg); }
+function infoVoz(p){
+  const t = [`Llegaste a ${p.nombre}`];
+  if(p.radio) t.push(`Radio: ${p.radio}`);
+  if(p.contacto || p.tel) t.push(`Debes llamar a ${p.contacto || 'el anexo'}${p.tel ? ', ' + String(p.tel).split('').join(' ') : ''}`);
+  if(p.msg) t.push(p.msg);
+  return t.join('. ') + '.';
+}
+function infoHtml(p){
+  return `${p.radio ? `<div class="ir"><span>📻 Radio</span><b>${esc(p.radio)}</b></div>` : ''}
+    ${(p.contacto||p.tel) ? `<div class="ir"><span>📞 Llamar a</span><b>${esc(p.contacto||'')}${p.tel ? ' · ' + esc(p.tel) : ''}</b></div>` : ''}
+    ${p.msg ? `<div class="ir"><span>⚠️ Mensaje</span><b>${esc(p.msg)}</b></div>` : ''}
+    ${p.tel ? `<a class="btn ok full" style="margin-top:8px;text-decoration:none" href="tel:${esc(String(p.tel).replace(/[^0-9+*#]/g,''))}">📞 Llamar ${esc(p.tel)}</a>` : ''}`;
+}
+let bannerT;
+function showBanner(p){
+  const b = $('#arrBanner');
+  b.innerHTML = `<div class="row"><div class="grow"><div class="small" style="opacity:.8">📍 Llegaste a</div><div style="font-size:19px;font-weight:800">${esc(p.nombre)}</div></div><button class="btn sm" id="arrClose">✕</button></div>${infoHtml(p)}`;
+  b.classList.add('show');
+  $('#arrClose').onclick = () => b.classList.remove('show');
+  clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('show'), 15000);
+}
+let queueNext = false;
 function setPos(id, src, silent){
   const changed = id !== pos;
+  if(changed && pos) prevPos = pos;
   pos = id; posSrc = src;
   if(changed){
     if(!silent && !nav) vib(80);
+    const p = P(id);
+    if(!silent && hasInfo(p)){
+      showBanner(p);
+      if(db.cfg.leerInfo){ speak(infoVoz(p)); queueNext = true; }
+      vib([120,80,120]);
+    }
     if(!silent) onArrive(id);
+    queueNext = false;
   }
   render();
 }
@@ -575,6 +697,7 @@ function pickVoice(){
 }
 if('speechSynthesis' in window){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 function speak(txt, append){
+  if(queueNext){ append = true; }
   if(NATIVE){ if(!db.cfg.voz && txt) return; NAT.speak(txt, append); return; }
   if(!('speechSynthesis' in window)) return;
   if(!append) speechSynthesis.cancel();
@@ -604,6 +727,9 @@ function sigBars(r){
 }
 function renderWhere(){
   const p = P(pos);
+  const wi = $('#whereInfo');
+  if(hasInfo(p)){ if(wi.dataset.pid !== p.id + JSON.stringify([p.radio,p.contacto,p.tel,p.msg])){ wi.innerHTML = infoHtml(p); wi.dataset.pid = p.id + JSON.stringify([p.radio,p.contacto,p.tel,p.msg]); } wi.style.display = ''; }
+  else { wi.style.display = 'none'; wi.dataset.pid = ''; }
   $('#whereIc').innerHTML = IC_PIN;
   $('#whereName').textContent = p ? p.nombre : 'Posición desconocida';
   const src = {ble:'por tag BLE', sim:'simulado', manual:'elegido a mano'}[posSrc] || '';
@@ -640,21 +766,34 @@ function renderNav(){
   if(nav.estado === 'fin'){
     box.classList.add('arrived'); $('#instrIc').innerHTML = IC_FLAG;
     $('#instrTxt').textContent = 'Llegaste a tu destino'; $('#instrSub').textContent = dest.nombre;
+  }else if(nav.estado === 'contrario'){
+    const b = P(nav.ruta[nav.idx+1]);
+    box.classList.add('lost'); $('#instrIc').innerHTML = MAN.vuelta.ic;
+    $('#instrTxt').textContent = 'Vas en sentido contrario'; $('#instrSub').textContent = `Da la vuelta y camina hacia ${b ? b.nombre : 'el siguiente punto'}`;
   }else if(nav.estado === 'perdido'){
     box.classList.add('lost'); $('#instrIc').innerHTML = IC_Q;
     $('#instrTxt').textContent = 'Sin ruta desde aquí'; $('#instrSub').textContent = 'Vuelve al punto anterior o revisa los tramos';
   }else{
-    const s = stepText(nav.ruta[nav.idx], nav.ruta[nav.idx+1]);
+    const s = stepText(nav.ruta[nav.idx], nav.ruta[nav.idx+1], prevFor(nav.idx));
     $('#instrIc').innerHTML = s.ic; $('#instrTxt').textContent = s.big; $('#instrSub').textContent = s.sub;
+  }
+  // próximo paso (anticipación)
+  const nb = $('#nextBox'); nb.style.display = 'none';
+  if(nav.estado === 'ok'){
+    const i = nav.idx, B = nav.ruta[i+1], C = nav.ruta[i+2];
+    if(B && C){
+      const s2 = stepText(B, C, nav.ruta[i]);
+      nb.style.display = ''; $('#nextPt').textContent = P(B).nombre; $('#nextTxt').textContent = s2.big + ' hacia ' + P(C).nombre; $('#nextIc').innerHTML = s2.ic;
+    }
   }
   // KPIs
   let m = 0; for(let i = nav.idx; i < nav.ruta.length-1; i++) m += Number(edge(nav.ruta[i], nav.ruta[i+1])?.dist) || 0;
   $('#kDist').textContent = m; $('#kPts').textContent = nav.ruta.length - 1 - nav.idx;
-  $('#kEta').textContent = Math.max(0, Math.ceil(m / (db.cfg.vel || 70)));
+  $('#kEta').textContent = Math.max(0, Math.ceil(m / (velKmh() * 1000 / 60)));
   // pasos
   $('#stepsList').innerHTML = nav.ruta.map((id, i) => {
     const last = i === nav.ruta.length - 1;
-    const s = last ? null : stepText(id, nav.ruta[i+1]);
+    const s = last ? null : stepText(id, nav.ruta[i+1], prevFor(i));
     const cls = i < nav.idx ? 'done' : (i === nav.idx && nav.estado!=='fin') ? 'cur' : '';
     return `<div class="st ${cls}"><div class="mi">${last ? IC_FLAG : s.ic}</div><div class="grow">
       <div style="font-weight:600">${esc(P(id).nombre)}</div>
@@ -786,6 +925,10 @@ let mapDragging = false;
   const svg = $('#map'); let drag = null, moved = false;
   const pt = e => { const m = svg.getScreenCTM().inverse(); const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(m);
     return {x: Math.max(20, Math.min(980, q.x)), y: Math.max(20, Math.min(980, q.y))}; };
+  svg.addEventListener('dblclick', e => {
+    if(e.target.closest('[data-mp]')) return;
+    const q = pt(e); openPoint(''); newPtXY = {x:Math.round(q.x), y:Math.round(q.y)};
+  });
   svg.addEventListener('pointerdown', e => { const g = e.target.closest('[data-mp]'); if(!g) return; drag = g.dataset.mp; moved = false; mapDragging = true; svg.setPointerCapture(e.pointerId); });
   svg.addEventListener('pointermove', e => { if(!drag) return; const p = P(drag), q = pt(e); if(Math.hypot(q.x-p.x, q.y-p.y) > 4) moved = true; if(moved){ p.x = Math.round(q.x); p.y = Math.round(q.y); renderMap(); } });
   svg.addEventListener('pointerup', () => { if(!drag) return; mapDragging = false; if(moved){ save(); renderMap(); } else openPoint(drag); drag = null; });
@@ -832,6 +975,13 @@ function openPoint(id){
     </div>
     <button class="btn sm" id="fGps" style="margin-top:8px">🛰 Usar mi GPS aquí</button>
     <label class="f">Nota</label><textarea id="fNota" rows="2">${esc(p.nota)}</textarea>
+    <div style="margin-top:16px;font-weight:700">📢 Al llegar a este punto, avisar:</div>
+    <div class="grid2">
+      <div><label class="f">Frecuencia / canal de radio</label><input type="text" id="fRadio" value="${esc(p.radio||'')}" placeholder="Ej: Canal 5 – 155.250 MHz"></div>
+      <div><label class="f">A quién llamar</label><input type="text" id="fContacto" value="${esc(p.contacto||'')}" placeholder="Ej: Despacho Mina"></div>
+    </div>
+    <label class="f">Teléfono / anexo</label><input type="text" id="fTel" value="${esc(p.tel||'')}" inputmode="tel" placeholder="Ej: 552345">
+    <label class="f">Mensaje</label><textarea id="fMsg" rows="2" placeholder="Ej: Zona de tronadura, reportar ingreso">${esc(p.msg||'')}</textarea>
     <div style="height:14px"></div>
     <div class="grid2"><button class="btn" id="fCancel">Cancelar</button><button class="btn pri" id="fSave">Guardar</button></div>
     ${id ? `<div class="grid2" style="margin-top:8px"><button class="btn" id="fHere">📍 Estoy aquí</button><button class="btn bad" id="fDel">Eliminar</button></div>` : ''}
@@ -855,9 +1005,10 @@ function openPoint(id){
     const tag = $('#fTag').value.trim();
     const dup = tag && db.puntos.find(q => q.tag === tag && q.id !== p.id);
     if(dup) return toast(`Ese tag ya está asignado a "${dup.nombre}"`);
-    const data = {nombre, tipo:$('#fTipo').value, ref:$('#fRef').value.trim(), tag, lat:$('#fLat').value.trim(), lon:$('#fLon').value.trim(), nota:$('#fNota').value.trim()};
+    const data = {nombre, tipo:$('#fTipo').value, ref:$('#fRef').value.trim(), tag, lat:$('#fLat').value.trim(), lon:$('#fLon').value.trim(), nota:$('#fNota').value.trim(), radio:$('#fRadio').value.trim(), contacto:$('#fContacto').value.trim(), tel:$('#fTel').value.trim(), msg:$('#fMsg').value.trim()};
     if(id) Object.assign(p, data);
-    else db.puntos.push(Object.assign({id:uid(), x:100+Math.round(Math.random()*800), y:100+Math.round(Math.random()*800)}, data));
+    else { const xy = newPtXY || {x:100+Math.round(Math.random()*800), y:100+Math.round(Math.random()*800)}; db.puntos.push(Object.assign({id:uid()}, xy, data)); }
+    newPtXY = null;
     save(); closeModal(); render(); toast('Punto guardado');
   };
   if(id){
@@ -880,7 +1031,7 @@ function confirmDel(msg){
   });
 }
 
-let pickerCb = null, currentEditId = '';
+let pickerCb = null, currentEditId = '', newPtXY = null;
 function openPicker(cb){
   const saved = {};
   $$('#sheet input, #sheet select, #sheet textarea').forEach(el => saved[el.id] = el.value);
@@ -1019,7 +1170,7 @@ $('#btnRepeat').onclick = () => {
   if(nav.estado === 'fin') speak(`Llegaste a tu destino: ${P(nav.destino).nombre}`);
   else announceStep(false);
 };
-$('#btnNewPt').onclick = () => openPoint('');
+$('#btnNewPt').onclick = () => { newPtXY = null; openPoint(''); };
 $('#btnNewEd').onclick = () => openEdge('');
 $('#ptsList').onclick = e => { const it = e.target.closest('[data-pt]'); if(it) openPoint(it.dataset.pt); };
 $('#edList').onclick = e => { const it = e.target.closest('[data-ed]'); if(it) openEdge(it.dataset.ed); };
@@ -1053,12 +1204,19 @@ function bindCfg(){
   $('#cfgUmbral').value = c.umbral; $('#lblUmbral').textContent = c.umbral;
   $('#cfgHist').value = c.hist; $('#lblHist').textContent = c.hist;
   $('#cfgVent').value = c.vent; $('#lblVent').textContent = c.vent;
-  $('#cfgVel').value = c.vel; $('#cfgVoz').checked = c.voz; $('#cfgVib').checked = c.vib;
+  $('#cfgVel').value = Math.round(velKmh()); $('#cfgConf').value = c.conf || 2; $('#lblConf').textContent = c.conf || 2;
+  $('#cfgAnt').checked = c.anticipar !== false; $('#cfgInfo').checked = c.leerInfo !== false; $('#cfgSync').value = c.syncUrl || '';
+  $('#modoPeaton').className = 'btn' + (c.modo !== 'vehiculo' ? ' pri' : ''); $('#modoVehiculo').className = 'btn' + (c.modo === 'vehiculo' ? ' pri' : '');
+  $('#modoInfo').textContent = (MODOS[c.modo] || MODOS.peaton).info; $('#cfgAuto').checked = c.autoGiro !== false; $('#cfgVoz').checked = c.voz; $('#cfgVib').checked = c.vib;
 }
 $('#cfgUmbral').oninput = e => { db.cfg.umbral = +e.target.value; $('#lblUmbral').textContent = db.cfg.umbral; save(); };
 $('#cfgHist').oninput = e => { db.cfg.hist = +e.target.value; $('#lblHist').textContent = db.cfg.hist; save(); };
 $('#cfgVent').oninput = e => { db.cfg.vent = +e.target.value; $('#lblVent').textContent = db.cfg.vent; save(); };
-$('#cfgVel').onchange = e => { db.cfg.vel = +e.target.value || 70; save(); render(); };
+$('#cfgVel').onchange = e => { db.cfg.vel = Math.min(80, Math.max(1, +e.target.value || 4)); save(); render(); };
+$('#cfgConf').oninput = e => { db.cfg.conf = +e.target.value; $('#lblConf').textContent = db.cfg.conf; save(); };
+$('#cfgAnt').onchange = e => { db.cfg.anticipar = e.target.checked; save(); };
+$('#cfgInfo').onchange = e => { db.cfg.leerInfo = e.target.checked; save(); };
+$('#cfgAuto').onchange = e => { db.cfg.autoGiro = e.target.checked; save(); render(); };
 $('#cfgVoz').onchange = e => { db.cfg.voz = e.target.checked; save(); };
 $('#cfgVib').onchange = e => { db.cfg.vib = e.target.checked; save(); };
 $('#btnTestVoz').onclick = () => { const v = db.cfg.voz; db.cfg.voz = true; if(NATIVE){ NAT.speak('Estás en Km 0 más 500. Dobla a la derecha hacia la sala de bombas. 40 metros.'); db.cfg.voz = v; return; } speak('Estás en Km 0 más 500. Dobla a la derecha hacia la sala de bombas. 40 metros.'); db.cfg.voz = v; };
@@ -1078,16 +1236,42 @@ $('#btnCopy').onclick = async () => {
   catch(e){ toast('No se pudo copiar en este navegador'); }
 };
 $('#btnImport').onclick = () => $('#fileImport').click();
+function importData(d){
+  if(!d || !Array.isArray(d.puntos) || !Array.isArray(d.tramos)) throw new Error('formato inválido');
+  const oldTags = {}; db.puntos.forEach(p => { if(p.tag) oldTags[p.id] = p.tag; });
+  let kept = 0;
+  d.puntos.forEach(p => { if(!p.tag && oldTags[p.id]){ p.tag = oldTags[p.id]; kept++; } });
+  db.puntos = d.puntos; db.tramos = d.tramos;            // la configuración del teléfono (umbral, modo, filtros) no se toca
+  if(pos && !P(pos)) pos = null; nav = null; save(); bindCfg(); render();
+  toast(`Cargados ${d.puntos.length} puntos y ${d.tramos.length} tramos${kept ? ` · ${kept} tags conservados` : ''}`);
+}
 $('#fileImport').onchange = async e => {
   const f = e.target.files[0]; if(!f) return;
-  try{
-    const d = JSON.parse(await f.text());
-    if(!Array.isArray(d.puntos) || !Array.isArray(d.tramos)) throw new Error('formato inválido');
-    db = {puntos:d.puntos, tramos:d.tramos, cfg:Object.assign(defaults().cfg, d.cfg||{})};
-    pos = null; nav = null; save(); bindCfg(); render(); toast(`Importados ${d.puntos.length} puntos y ${d.tramos.length} tramos`);
-  }catch(err){ toast('No se pudo importar: ' + err.message); }
+  try{ importData(JSON.parse(await f.text())); }catch(err){ toast('No se pudo importar: ' + err.message); }
   e.target.value = '';
 };
+$('#cfgSync').onchange = e => { db.cfg.syncUrl = e.target.value.trim(); save(); };
+$('#btnSync').onclick = async () => {
+  const url = ($('#cfgSync').value || '').trim(); if(!url) return toast('Escribe la dirección del archivo');
+  db.cfg.syncUrl = url; save(); toast('Descargando…');
+  try{
+    const r = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + Date.now(), {cache:'no-store'});
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    importData(await r.json());
+  }catch(err){ toast('No se pudo descargar: ' + err.message + '. ¿Hay internet?'); }
+};
+// modos
+const MODOS = {
+  peaton:   {vent:4, hist:6, umbral:-85, conf:2, vel:4,  info:'A pie: promedia 4 s y confirma con 2 lecturas. Tags cada 10–30 m.'},
+  vehiculo: {vent:1, hist:3, umbral:-95, conf:1, vel:40, info:'En vehículo (30–50 km/h): reacciona al primer aviso y anticipa la siguiente maniobra. Configura los C10 con intervalo 100–200 ms y potencia 0 a +4 dBm, y ponlos 50–100 m ANTES de cada cruce.'},
+};
+function setModo(m){
+  const c = MODOS[m]; db.cfg.modo = m; Object.assign(db.cfg, {vent:c.vent, hist:c.hist, umbral:c.umbral, conf:c.conf, vel:c.vel});
+  if(m === 'vehiculo') db.cfg.anticipar = true;
+  save(); bindCfg(); render(); toast(m === 'vehiculo' ? 'Modo vehículo activado' : 'Modo a pie activado');
+}
+$('#modoPeaton').onclick = () => setModo('peaton');
+$('#modoVehiculo').onclick = () => setModo('vehiculo');
 $('#btnDemo').onclick = async () => { if(db.puntos.length && !await confirmDel('Esto reemplaza tus puntos actuales por el ejemplo. ¿Continuar?')) return; db = demoData(); pos=null; nav=null; save(); bindCfg(); render(); toast('Ejemplo cargado'); };
 $('#btnWipe').onclick = async () => { if(!await confirmDel('¿Borrar todos los puntos y tramos?')) return; db = defaults(); db.puntos=[]; pos=null; nav=null; save(); bindCfg(); render(); };
 
