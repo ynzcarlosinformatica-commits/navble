@@ -1,0 +1,6 @@
+{
+  "appId": "cl.navble.app",
+  "appName": "NavBLE",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}
