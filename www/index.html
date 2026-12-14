@@ -111,6 +111,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--acc)}
 .chk{display:flex;align-items:center;gap:8px;margin:10px 0}
 .chk input{width:20px;height:20px;accent-color:var(--acc)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+input[type=range]{accent-color:var(--acc)}
+.chipf{border:1px solid var(--line);background:var(--panel2);color:var(--mut);padding:8px 12px;border-radius:99px;font-size:13px;font-weight:600;cursor:pointer}
+.chipf.on{background:var(--acc);border-color:var(--acc);color:#1a1200}
 </style>
 </head>
 <body>
@@ -198,7 +201,18 @@ input:focus,select:focus,textarea:focus{border-color:var(--acc)}
         <button class="btn pri" id="btnScan">Iniciar</button>
       </div>
     </div>
-    <h2>Tags detectados</h2>
+    <div class="card" style="padding:12px">
+      <input type="text" id="fltTxt" placeholder="🔎 Buscar por nombre, MAC o punto" autocomplete="off">
+      <div class="row wrap" style="margin-top:10px;gap:6px">
+        <button class="chipf" id="fltMinew">Solo Minew / C10</button>
+        <button class="chipf" id="fltFree">Sin asignar</button>
+        <button class="chipf" id="fltMine">Asignados</button>
+        <button class="chipf" id="fltClear">Limpiar</button>
+      </div>
+      <label class="f">Señal mínima: <b id="lblFltRssi"></b> dBm <span class="mut">(sube para ver solo los más cercanos)</span></label>
+      <input type="range" min="-100" max="-40" step="1" id="fltRssi" style="width:100%">
+    </div>
+    <div class="row"><h2 class="grow">Tags detectados</h2><span class="small mut" id="fltCount"></span></div>
     <div class="card list" style="padding:0" id="scanList"><div class="empty">Sin lecturas todavía</div></div>
 
     <h2>Modo simulación</h2>
@@ -287,7 +301,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const uid = () => Math.random().toString(36).slice(2, 9);
 const STORE = 'navble_v1';
 const NATIVE = !!(window.NAT && window.NAT.isNative);
-const VERSION = '1.1 APK';
+const VERSION = '1.2';
 
 /* ---------- Maniobras ---------- */
 const ARROW = rot => `<svg viewBox="0 0 64 64" fill="currentColor" style="transform:rotate(${rot}deg)"><path d="M32 6 54 30H40v28H24V30H10z"/></svg>`;
@@ -310,7 +324,7 @@ const TIPOS = {km:'Km / PK', piso:'Piso', sala:'Sala / Recinto', acceso:'Acceso 
 
 /* ---------- Estado ---------- */
 let db = load();
-function defaults(){ return {puntos:[], tramos:[], cfg:{umbral:-90, hist:6, vent:4, vel:70, voz:true, vib:true}}; }
+function defaults(){ return {puntos:[], tramos:[], cfg:{umbral:-90, hist:6, vent:4, vel:70, voz:true, vib:true, flt:{txt:'', minew:false, free:false, mine:false, rssi:-100}}}; }
 function load(){
   try{ const d = JSON.parse(localStorage.getItem(STORE)); if(d && d.puntos){ d.cfg = Object.assign(defaults().cfg, d.cfg||{}); return d; } }catch(e){}
   return demoData();
@@ -694,16 +708,47 @@ function scanRows(){
   }
   return [...seen.values()].filter(x=>x.rssi!=null).sort((a,b)=>b.rssi-a.rssi);
 }
+const MINEW_OUI = ['AC:23:3F'];
+function isMinew(x){
+  const mac = (x.keys.find(k=>k.startsWith('MAC:'))||'').slice(4);
+  if(MINEW_OUI.some(o => mac.startsWith(o))) return true;
+  return /minew|mbeacon|c10|beaconset/i.test(x.name || '');
+}
+function fltCfg(){ return db.cfg.flt || (db.cfg.flt = {txt:'', minew:false, free:false, mine:false, rssi:-100}); }
+function filterRows(rows){
+  const f = fltCfg(), q = (f.txt||'').trim().toLowerCase();
+  return rows.filter(x => {
+    if(x.rssi < f.rssi) return false;
+    if(f.minew && !isMinew(x)) return false;
+    const p = ptForKeys(x.keys);
+    if(f.free && p) return false;
+    if(f.mine && !p) return false;
+    if(q){
+      const hay = [x.name, ...x.keys, p ? p.nombre : '', p ? p.ref : ''].join(' ').toLowerCase().replace(/:/g,'');
+      if(!hay.includes(q.replace(/:/g,''))) return false;
+    }
+    return true;
+  });
+}
+function renderFlt(){
+  const f = fltCfg();
+  if(document.activeElement !== $('#fltTxt')) $('#fltTxt').value = f.txt || '';
+  $('#fltRssi').value = f.rssi; $('#lblFltRssi').textContent = f.rssi;
+  $('#fltMinew').classList.toggle('on', !!f.minew);
+  $('#fltFree').classList.toggle('on', !!f.free);
+  $('#fltMine').classList.toggle('on', !!f.mine);
+}
 function ptForKeys(keys){ return db.puntos.find(p => p.tag && keys.includes(p.tag)); }
 function renderScanList(){
-  const rows = scanRows();
+  const all = scanRows(), rows = filterRows(all);
+  $('#fltCount').textContent = all.length ? `Mostrando ${rows.length} de ${all.length}` : '';
   $('#scanList').innerHTML = rows.length ? rows.map(x => {
     const p = ptForKeys(x.keys), pct = Math.max(0, Math.min(100, (x.rssi + 100) * 2));
     return `<div class="item" data-assign="${esc(x.pref)}">
       <div class="grow"><div class="t">${esc(x.name || 'Sin nombre')} ${p ? `<span class="tag acceso">${esc(p.nombre)}</span>` : '<span class="tag">sin asignar</span>'}</div>
       <div class="mono mut">${esc(x.pref)}</div><div class="bar"><i style="width:${pct}%"></i></div></div>
       <div style="text-align:right;min-width:60px"><b>${Math.round(x.rssi)}</b><div class="small mut">dBm</div></div></div>`;
-  }).join('') : `<div class="empty">${scanning ? 'Buscando… acércate a un tag' : 'Sin lecturas todavía'}</div>`;
+  }).join('') : `<div class="empty">${all.length ? 'Ningún tag cumple el filtro' : scanning ? 'Buscando… acércate a un tag' : 'Sin lecturas todavía'}</div>`;
 }
 
 /* ---------- Mapa esquemático ---------- */
@@ -844,7 +889,7 @@ function openPicker(cb){
   pickerCb = cb;
   const draw = () => {
     if(!pickerCb || !$('#pickList')) return;
-    const rows = scanRows();
+    const rows = filterRows(scanRows());
     $('#pickList').innerHTML = rows.length ? rows.map(x => {
       const p = ptForKeys(x.keys);
       return `<div class="item" data-pick="${esc(x.pref)}"><div class="grow"><div class="t">${esc(x.name||'Sin nombre')} ${p?`<span class="tag">${esc(p.nombre)}</span>`:''}</div><div class="mono mut">${esc(x.pref)}</div></div><div><b>${Math.round(x.rssi)}</b> <span class="small mut">dBm</span></div></div>`;
@@ -995,6 +1040,12 @@ $('#scanList').onclick = e => {
   };
 };
 $('#btnAutoLayout').onclick = autoLayout;
+$('#fltTxt').oninput = e => { fltCfg().txt = e.target.value; save(); renderScanList(); };
+$('#fltRssi').oninput = e => { fltCfg().rssi = +e.target.value; $('#lblFltRssi').textContent = e.target.value; save(); renderScanList(); };
+$('#fltMinew').onclick = () => { const f = fltCfg(); f.minew = !f.minew; save(); renderFlt(); renderScanList(); };
+$('#fltFree').onclick = () => { const f = fltCfg(); f.free = !f.free; if(f.free) f.mine = false; save(); renderFlt(); renderScanList(); };
+$('#fltMine').onclick = () => { const f = fltCfg(); f.mine = !f.mine; if(f.mine) f.free = false; save(); renderFlt(); renderScanList(); };
+$('#fltClear').onclick = () => { db.cfg.flt = {txt:'', minew:false, free:false, mine:false, rssi:-100}; save(); renderFlt(); renderScanList(); };
 
 // ajustes
 function bindCfg(){
@@ -1040,7 +1091,7 @@ $('#fileImport').onchange = async e => {
 $('#btnDemo').onclick = async () => { if(db.puntos.length && !await confirmDel('Esto reemplaza tus puntos actuales por el ejemplo. ¿Continuar?')) return; db = demoData(); pos=null; nav=null; save(); bindCfg(); render(); toast('Ejemplo cargado'); };
 $('#btnWipe').onclick = async () => { if(!await confirmDel('¿Borrar todos los puntos y tramos?')) return; db = defaults(); db.puntos=[]; pos=null; nav=null; save(); bindCfg(); render(); };
 
-bindCfg(); render(); renderScanState();
+bindCfg(); render(); renderScanState(); renderFlt();
 if(NATIVE){ $('#apkNote').style.display = ''; $('#webNote').style.display = 'none'; }
 $('header .logo').insertAdjacentHTML('beforeend', `<span class="small mut" style="font-weight:400;margin-left:6px">v${VERSION}</span>`);
 </script>
